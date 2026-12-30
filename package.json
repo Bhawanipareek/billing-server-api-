@@ -10,6 +10,9 @@
   "engines": {
     "node": ">=20.0.0"
   },
+  "dependencies": {
+    "typescript": "^5.4.5"
+  },
   "scripts": {
     "build": "npm run build --workspace=@hotel-pos/shared-types && npm run build --workspace=@hotel-pos/utils && npm run build --workspace=@hotel-pos/validation && npm run build --workspace=services/api",
     "start": "node services/api/dist/index.js",

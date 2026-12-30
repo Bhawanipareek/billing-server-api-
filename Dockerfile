@@ -10,7 +10,7 @@ COPY packages/utils/package.json ./packages/utils/
 COPY packages/validation/package.json ./packages/validation/
 COPY services/api/package.json ./services/api/
 
-RUN npm install
+RUN npm install --include=dev
 
 # Copy source code and build all workspaces
 COPY packages ./packages
