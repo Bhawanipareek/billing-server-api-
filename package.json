@@ -1,0 +1,20 @@
+{
+  "name": "billing-server-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Billingserver Cloud API — Hotel & Restaurant POS Backend (Express + TypeScript + Supabase + Cloudinary)",
+  "workspaces": [
+    "packages/*",
+    "services/api"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "npm run build --workspace=@hotel-pos/shared-types && npm run build --workspace=@hotel-pos/utils && npm run build --workspace=@hotel-pos/validation && npm run build --workspace=services/api",
+    "start": "node services/api/dist/index.js",
+    "dev": "npm run dev --workspace=services/api",
+    "seed": "npm run seed --workspace=services/api",
+    "verify:cloudinary": "npm run verify:cloudinary --workspace=services/api"
+  }
+}

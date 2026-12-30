@@ -1,0 +1,455 @@
+// Pinakin POS & Hotel Management SaaS — Prisma MySQL Schema
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ----------------------------------------------------
+// 1. BUSINESS & PLATFORM TENANCY
+// ----------------------------------------------------
+
+model Business {
+  id           String    @id @default(uuid()) @db.VarChar(36)
+  name         String    @db.VarChar(191)
+  email        String?   @db.VarChar(191)
+  phone        String?   @db.VarChar(50)
+  address      Json?
+  currency     String    @default("INR") @db.VarChar(10)
+  timezone     String    @default("Asia/Kolkata") @db.VarChar(50)
+  status       String    @default("ACTIVE") @db.VarChar(50)
+  subscription Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  outlets      Outlet[]
+  users        User[]
+
+  @@map("businesses")
+}
+
+model Outlet {
+  id               String    @id @default(uuid()) @db.VarChar(36)
+  businessId       String    @db.VarChar(36)
+  name             String    @db.VarChar(191)
+  type             String    @default("RESTAURANT") @db.VarChar(50)
+  phone            String?   @db.VarChar(50)
+  email            String?   @db.VarChar(191)
+  address          Json?
+  gstin            String?   @db.VarChar(50)
+  vatTin           String?   @db.VarChar(50)
+  fssaiNumber      String?   @db.VarChar(50)
+  taxSettings      Json?
+  deliverySettings Json?
+  status           String    @default("ACTIVE") @db.VarChar(50)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  users            User[]
+
+  @@index([businessId])
+  @@map("outlets")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.VarChar(36)
+  businessId   String?   @db.VarChar(36)
+  outletId     String?   @db.VarChar(36)
+  name         String    @db.VarChar(191)
+  username     String?   @unique @db.VarChar(100)
+  email        String?   @db.VarChar(191)
+  passwordHash String    @db.VarChar(255)
+  role         String    @default("CASHIER") @db.VarChar(50)
+  permissions  Json?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  outlet       Outlet?   @relation(fields: [outletId], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([outletId])
+  @@map("users")
+}
+
+model UserSession {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  userId    String   @db.VarChar(36)
+  token     String   @db.Text
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+model Plan {
+  id           String   @id @default(uuid()) @db.VarChar(36)
+  name         String   @db.VarChar(100)
+  tier         String   @default("STANDARD") @db.VarChar(50)
+  description  String?  @db.Text
+  price        Int      @default(0) // in minor units
+  billingCycle String   @default("MONTHLY") @db.VarChar(20)
+  limits       Json?
+  features     Json?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("plans")
+}
+
+// ----------------------------------------------------
+// 2. MENU & CATALOG
+// ----------------------------------------------------
+
+model Category {
+  id           String     @id @default(uuid()) @db.VarChar(36)
+  businessId   String     @db.VarChar(36)
+  outletId     String     @db.VarChar(36)
+  name         String     @db.VarChar(191)
+  displayOrder Int        @default(0)
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  menuItems    MenuItem[]
+
+  @@index([businessId, outletId])
+  @@map("categories")
+}
+
+model MenuItem {
+  id            String    @id @default(uuid()) @db.VarChar(36)
+  businessId    String    @db.VarChar(36)
+  outletId      String    @db.VarChar(36)
+  categoryId    String    @db.VarChar(36)
+  name          String    @db.VarChar(191)
+  dietary       String    @default("VEG") @db.VarChar(20) // VEG | NON_VEG
+  price         Int       @default(0) // minor units
+  taxApplicable String    @default("GST") @db.VarChar(20)
+  taxRate       Float     @default(5.0)
+  vatRate       Float     @default(0.0)
+  image         String?   @db.Text
+  variants      Json?     // [{ name: string, price: number }]
+  addons        Json?     // [{ name: string, price: number, isAvailable: boolean }]
+  isAvailable   Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  category      Category  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, outletId])
+  @@index([categoryId])
+  @@map("menu_items")
+}
+
+// ----------------------------------------------------
+// 3. TABLES & FLOOR PLAN
+// ----------------------------------------------------
+
+model Floor {
+  id           String   @id @default(uuid()) @db.VarChar(36)
+  businessId   String   @db.VarChar(36)
+  outletId     String   @db.VarChar(36)
+  name         String   @db.VarChar(100)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tables       Table[]
+
+  @@index([businessId, outletId])
+  @@map("floors")
+}
+
+model Table {
+  id             String   @id @default(uuid()) @db.VarChar(36)
+  businessId     String   @db.VarChar(36)
+  outletId       String   @db.VarChar(36)
+  floorId        String?  @db.VarChar(36)
+  tableNumber    String   @db.VarChar(50)
+  capacity       Int      @default(4)
+  status         String   @default("AVAILABLE") @db.VarChar(50) // AVAILABLE | OCCUPIED | BILL_PRINTED
+  currentOrderId String?  @db.VarChar(36)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  floor          Floor?   @relation(fields: [floorId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, outletId])
+  @@index([floorId])
+  @@map("tables")
+}
+
+// ----------------------------------------------------
+// 4. POS ORDERS, KOT & BILLING
+// ----------------------------------------------------
+
+model Order {
+  id                String    @id @default(uuid()) @db.VarChar(36)
+  businessId        String    @db.VarChar(36)
+  outletId          String    @db.VarChar(36)
+  orderNumber       String    @db.VarChar(50)
+  channel           String    @default("DINE_IN") @db.VarChar(20) // DINE_IN | TAKEAWAY | DELIVERY
+  status            String    @default("CONFIRMED") @db.VarChar(50) // CONFIRMED | KOT_SENT | PREPARING | READY | PAID | CANCELLED
+  tableId           String?   @db.VarChar(36)
+  customerName      String?   @db.VarChar(191)
+  customerPhone     String?   @db.VarChar(50)
+  deliveryAddress   Json?
+  items             Json      // array of OrderItemSnapshot
+  calculation       Json?     // subtotal, taxes, grandTotal
+  notes             String?   @db.Text
+  deliveryPartnerId String?   @db.VarChar(50)
+  deliveryStatus    String?   @db.VarChar(50)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([orderNumber])
+  @@index([status])
+  @@map("orders")
+}
+
+model KOT {
+  id          String   @id @default(uuid()) @db.VarChar(36)
+  businessId  String   @db.VarChar(36)
+  outletId    String   @db.VarChar(36)
+  kotNumber   String   @db.VarChar(50)
+  orderId     String   @db.VarChar(36)
+  tableId     String?  @db.VarChar(36)
+  items       Json     // array of KOT items
+  status      String   @default("PENDING") @db.VarChar(50) // PENDING | PREPARING | READY | SERVED | CANCELLED
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([orderId])
+  @@map("kots")
+}
+
+model Invoice {
+  id            String   @id @default(uuid()) @db.VarChar(36)
+  businessId    String   @db.VarChar(36)
+  outletId      String   @db.VarChar(36)
+  invoiceNumber String   @db.VarChar(50)
+  orderId       String   @db.VarChar(36)
+  tableId       String?  @db.VarChar(36)
+  customerName  String?  @db.VarChar(191)
+  customerPhone String?  @db.VarChar(50)
+  items         Json
+  calculation   Json
+  status        String   @default("PAID") @db.VarChar(50)
+  paymentMode   String   @default("CASH") @db.VarChar(50)
+  paymentStatus String   @default("PAID") @db.VarChar(50)
+  splits        Json?
+  roomId        String?  @db.VarChar(36)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([invoiceNumber])
+  @@index([orderId])
+  @@map("invoices")
+}
+
+model Payment {
+  id             String   @id @default(uuid()) @db.VarChar(36)
+  businessId     String   @db.VarChar(36)
+  outletId       String   @db.VarChar(36)
+  invoiceId      String?  @db.VarChar(36)
+  orderId        String?  @db.VarChar(36)
+  amount         Int      @default(0) // minor units
+  method         String   @default("CASH") @db.VarChar(50) // CASH | UPI | CARD | ROOM_FOLIO
+  status         String   @default("SUCCESS") @db.VarChar(50)
+  transactionRef String?  @db.VarChar(191)
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+// ----------------------------------------------------
+// 5. HOTEL ROOMS, RESERVATIONS & FOLIOS
+// ----------------------------------------------------
+
+model RoomType {
+  id          String   @id @default(uuid()) @db.VarChar(36)
+  businessId  String   @db.VarChar(36)
+  outletId    String   @db.VarChar(36)
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  basePrice   Int      @default(0) // minor units
+  capacity    Int      @default(2)
+  amenities   Json?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rooms       Room[]
+
+  @@index([businessId, outletId])
+  @@map("room_types")
+}
+
+model Room {
+  id                   String    @id @default(uuid()) @db.VarChar(36)
+  businessId           String    @db.VarChar(36)
+  outletId             String    @db.VarChar(36)
+  roomNumber           String    @db.VarChar(50)
+  roomTypeId           String    @db.VarChar(36)
+  floor                String?   @db.VarChar(50)
+  status               String    @default("AVAILABLE") @db.VarChar(50) // AVAILABLE | OCCUPIED | CLEANING | MAINTENANCE | FAMILY_OCCUPIED
+  currentGuestName     String?   @db.VarChar(191)
+  currentReservationId String?   @db.VarChar(36)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  roomType             RoomType  @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, outletId])
+  @@index([roomTypeId])
+  @@map("rooms")
+}
+
+model Reservation {
+  id            String    @id @default(uuid()) @db.VarChar(36)
+  businessId    String    @db.VarChar(36)
+  outletId      String    @db.VarChar(36)
+  roomId        String    @db.VarChar(36)
+  guestName     String    @db.VarChar(191)
+  guestPhone    String?   @db.VarChar(50)
+  guestEmail    String?   @db.VarChar(191)
+  checkInDate   DateTime
+  checkOutDate  DateTime
+  status        String    @default("CONFIRMED") @db.VarChar(50) // CONFIRMED | CHECKED_IN | CHECKED_OUT | CANCELLED
+  totalAmount   Int       @default(0)
+  advancePaid   Int       @default(0)
+  paymentStatus String    @default("PENDING") @db.VarChar(50)
+  notes         String?   @db.Text
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([roomId])
+  @@map("reservations")
+}
+
+model Folio {
+  id            String   @id @default(uuid()) @db.VarChar(36)
+  businessId    String   @db.VarChar(36)
+  outletId      String   @db.VarChar(36)
+  reservationId String   @db.VarChar(36)
+  roomId        String   @db.VarChar(36)
+  guestName     String   @db.VarChar(191)
+  charges       Json     // array of room + dining charges
+  totalCharges  Int      @default(0)
+  totalPayments Int      @default(0)
+  balance       Int      @default(0)
+  status        String   @default("OPEN") @db.VarChar(50) // OPEN | CLOSED | SETTLED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([reservationId])
+  @@index([roomId])
+  @@map("folios")
+}
+
+// ----------------------------------------------------
+// 6. INVENTORY & RECIPES
+// ----------------------------------------------------
+
+model InventoryItem {
+  id           String   @id @default(uuid()) @db.VarChar(36)
+  businessId   String   @db.VarChar(36)
+  outletId     String   @db.VarChar(36)
+  name         String   @db.VarChar(191)
+  category     String?  @db.VarChar(100)
+  unit         String   @default("kg") @db.VarChar(50) // kg, g, litre, pcs
+  currentStock Float    @default(0.0)
+  minimumStock Float    @default(0.0)
+  costPerUnit  Int      @default(0) // minor units
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@map("inventory_items")
+}
+
+model InventoryTransaction {
+  id         String   @id @default(uuid()) @db.VarChar(36)
+  businessId String   @db.VarChar(36)
+  outletId   String   @db.VarChar(36)
+  itemId     String   @db.VarChar(36)
+  type       String   @db.VarChar(50) // PURCHASE | USAGE | WASTAGE | ADJUSTMENT
+  quantity   Float
+  unitCost   Int      @default(0)
+  reason     String?  @db.VarChar(191)
+  reference  String?  @db.VarChar(191)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@index([itemId])
+  @@map("inventory_transactions")
+}
+
+model Recipe {
+  id           String   @id @default(uuid()) @db.VarChar(36)
+  businessId   String   @db.VarChar(36)
+  outletId     String   @db.VarChar(36)
+  menuItemId   String   @unique @db.VarChar(36)
+  ingredients  Json     // array of { itemId, quantity, unit }
+  instructions String?  @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([businessId, outletId])
+  @@map("recipes")
+}
+
+// ----------------------------------------------------
+// 7. SYSTEM, TABLETS & AUDIT
+// ----------------------------------------------------
+
+model PlatformSettings {
+  id               String   @id @default("default") @db.VarChar(50)
+  platformName     String   @default("Pinakin OS") @db.VarChar(100)
+  logoUrl          String?  @db.Text
+  faviconUrl       String?  @db.Text
+  primaryColor     String?  @db.VarChar(20)
+  supportEmail     String?  @db.VarChar(191)
+  supportPhone     String?  @db.VarChar(50)
+  currency         String   @default("INR") @db.VarChar(10)
+  timezone         String   @default("Asia/Kolkata") @db.VarChar(50)
+  maintenanceMode  Boolean  @default(false)
+  updatedAt        DateTime @updatedAt
+
+  @@map("platform_settings")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.VarChar(36)
+  businessId String?  @db.VarChar(36)
+  userId     String?  @db.VarChar(36)
+  action     String   @db.VarChar(100)
+  entityType String   @db.VarChar(50)
+  entityId   String?  @db.VarChar(50)
+  changes    Json?
+  ipAddress  String?  @db.VarChar(50)
+  createdAt  DateTime @default(now())
+
+  @@index([businessId])
+  @@map("audit_logs")
+}
